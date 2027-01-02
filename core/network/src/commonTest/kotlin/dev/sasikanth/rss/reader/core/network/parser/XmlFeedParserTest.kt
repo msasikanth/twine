@@ -733,6 +733,109 @@ class XmlFeedParserTest {
   }
 
   @Test
+  fun parsingYouTubePlaylistFeedShouldKeepPlaylistTitleAndPageWhileUsingChannelAvatar() = runTest {
+    val playlistId = "PLF-HhhjMki5n3PF6xpvR7-wH_-P-FpLqk"
+    val channelUrl = "https://www.youtube.com/channel/UC415bOPUcGSamy543abLmRA"
+    val playlistUrl = "https://www.youtube.com/playlist?list=$playlistId"
+    val playlistFeedUrl = "https://www.youtube.com/feeds/videos.xml?playlist_id=$playlistId"
+    val channelAvatarUrl = "https://yt3.googleusercontent.com/cleo-avatar.jpg"
+    val playlistCoverUrl = "https://i.ytimg.com/pl_c/$playlistId/studio_square_thumbnail.jpg"
+    val requestedUrls = mutableListOf<String>()
+    val articleHtmlParser = ArticleHtmlParser()
+    val client =
+      HttpClient(MockEngine) {
+        engine {
+          dispatcher = UnconfinedTestDispatcher()
+          addHandler { request ->
+            val requestUrl = request.url.toString()
+            requestedUrls.add(requestUrl)
+            val html =
+              when (requestUrl) {
+                channelUrl ->
+                  """<html><head><meta property="og:image" content="$channelAvatarUrl"></head></html>"""
+                playlistUrl ->
+                  """<html><head><meta property="og:image" content="$playlistCoverUrl"></head></html>"""
+                else -> "<html></html>"
+              }
+            respond(
+              content = ByteReadChannel(html.toByteArray()),
+              status = HttpStatusCode.OK,
+              headers = headersOf(HttpHeaders.ContentType, "text/html"),
+            )
+          }
+        }
+      }
+    val parser =
+      XmlFeedParser(
+        rdfContentParser = RDFContentParser(articleHtmlParser),
+        rssContentParser = RSSContentParser(articleHtmlParser),
+        atomContentParser = AtomContentParser(client, articleHtmlParser),
+        dispatchersProvider = TestDispatchersProvider(),
+        platformPageSize = 4096L,
+      )
+    val playlistAtomXml =
+      """<?xml version="1.0" encoding="UTF-8"?>
+      <feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/" xmlns="http://www.w3.org/2005/Atom">
+        <link rel="self" href="http://www.youtube.com/feeds/videos.xml?playlist_id=$playlistId"/>
+        <id>yt:playlist:$playlistId</id>
+        <yt:playlistId>$playlistId</yt:playlistId>
+        <yt:channelId>UC415bOPUcGSamy543abLmRA</yt:channelId>
+        <title>HUGE* If True</title>
+        <author>
+          <name>Cleo Abram</name>
+          <uri>$channelUrl</uri>
+        </author>
+        <entry>
+          <id>yt:video:mcLOZrgNmsw</id>
+          <title>They Found Something on the Ocean Floor</title>
+          <link rel="alternate" href="https://www.youtube.com/watch?v=mcLOZrgNmsw"/>
+          <author>
+            <name>Cleo Abram</name>
+            <uri>$channelUrl</uri>
+          </author>
+          <published>2026-12-28T12:45:14+00:00</published>
+          <media:group>
+            <media:description>Episode description</media:description>
+            <media:thumbnail url="https://i2.ytimg.com/vi/mcLOZrgNmsw/hqdefault.jpg" />
+          </media:group>
+        </entry>
+      </feed>
+      """
+        .trimIndent()
+
+    val payload =
+      parser.parse(
+        content = ByteReadChannel(playlistAtomXml.toByteArray()),
+        feedUrl = playlistFeedUrl,
+        charset = Charsets.UTF8,
+      )
+
+    assertEquals("HUGE* If True", payload.name)
+    assertEquals(playlistUrl, payload.homepageLink)
+    assertEquals(playlistFeedUrl, payload.link)
+    assertEquals(channelAvatarUrl, payload.icon)
+    assertEquals(channelAvatarUrl, payload.coverArtUrl)
+    assertEquals(listOf(channelUrl), requestedUrls)
+
+    val posts = payload.posts.toList()
+    assertEquals(1, posts.size)
+    assertEquals("They Found Something on the Ocean Floor", posts.first().title)
+    assertEquals(listOf("Cleo Abram"), posts.first().authors)
+
+    val blankTitlePlaylistXml =
+      playlistAtomXml.replace("<title>HUGE* If True</title>", "<title>   </title>")
+    val fallbackTitlePayload =
+      parser.parse(
+        content = ByteReadChannel(blankTitlePlaylistXml.toByteArray()),
+        feedUrl = playlistFeedUrl,
+        charset = Charsets.UTF8,
+        fetchYouTubeChannelImage = false,
+      )
+    assertEquals("Cleo Abram", fallbackTitlePayload.name)
+    assertEquals(playlistUrl, fallbackTitlePayload.homepageLink)
+  }
+
+  @Test
   fun parsingYouTubeAtomFeedShouldWorkCorrectly() = runTest {
     // given
     val expectedFeedPayload =

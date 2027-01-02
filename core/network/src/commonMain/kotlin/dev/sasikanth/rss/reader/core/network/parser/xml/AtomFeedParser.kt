@@ -173,15 +173,25 @@ class AtomContentParser(httpClient: HttpClient, override val articleHtmlParser: 
       }
     }
 
-    if (UrlUtils.isYouTubeLink(feedUrl)) {
-      title = authorName?.ifBlank { null } ?: title
-      link = authorUri?.ifBlank { null } ?: link
+    val youTubePlaylistId =
+      UrlUtils.youTubePlaylistFeedId(feedUrl)?.takeUnless(UrlUtils::isYouTubeUploadsPlaylistId)
+    val isYouTubeFeed = UrlUtils.isYouTubeLink(feedUrl) || youTubePlaylistId != null
+
+    if (isYouTubeFeed) {
+      if (youTubePlaylistId != null) {
+        title = title?.ifBlank { null } ?: authorName?.ifBlank { null }
+        link = link?.ifBlank { null } ?: UrlUtils.youTubePlaylistUrl(youTubePlaylistId)
+      } else {
+        title = authorName?.ifBlank { null } ?: title
+        link = authorUri?.ifBlank { null } ?: link
+      }
     }
 
+    val channelImageUrl = if (isYouTubeFeed) authorUri?.ifBlank { null } ?: link else null
     val parsedCoverArt = itunesImage ?: podcastImages ?: googlePlayImage ?: logoUrl
     val (iconUrl, coverArtUrl) =
-      if (fetchYouTubeChannelImage && UrlUtils.isYouTubeLink(feedUrl) && !link.isNullOrBlank()) {
-        val youtubeImage = youtubeChannelImage(link)
+      if (fetchYouTubeChannelImage && !channelImageUrl.isNullOrBlank()) {
+        val youtubeImage = youtubeChannelImage(channelImageUrl)
         (youtubeImage ?: parsedCoverArt ?: smallIconUrl) to (youtubeImage ?: parsedCoverArt)
       } else {
         (parsedCoverArt ?: smallIconUrl) to parsedCoverArt

@@ -1,3 +1,7 @@
+## Features
+
+- **Inline YouTube Player**: Watch YouTube videos directly inside the Reader, with a toggle in Reading & Behavior settings to open videos externally instead.
+
 ## Changes
 
 - **Free Small Unread Widget**: The small unread home screen widget is now free for everyone.
@@ -6,4 +10,6 @@
 
 ## Fixes
 
-- Fixed changing the app icon interrupting your current session; icon changes now apply smoothly when leaving the app.
+- Fixed changing the app icon closing the app or removing it from Recents; icon changes now apply live without interrupting your session.
+- Fixed text-to-speech playback rebuffering frequently during article narration.
+- Fixed status and navigation bar icons losing contrast after folding or unfolding a foldable device or closing the image viewer.

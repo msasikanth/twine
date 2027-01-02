@@ -56,6 +56,10 @@ object UrlUtils {
 
   private val youtubeVideoIdValueRegex = Regex("^[\\w\\-]{11}$")
 
+  private val youtubePlaylistIdValueRegex = Regex("^[A-Za-z0-9_\\-]+$")
+
+  private val youtubeUploadsPlaylistIdRegex = Regex("^UULF[\\w\\-]{22}$", RegexOption.IGNORE_CASE)
+
   private val youtubeDurationTimestampRegex =
     Regex("^(?:(\\d+)h)?(?:(\\d+)m)?(?:(\\d+)s)?$", RegexOption.IGNORE_CASE)
 
@@ -95,6 +99,68 @@ object UrlUtils {
     return videoId.takeUnless { it.lowercase() in reservedYouTubeEmbedIds }
   }
 
+  fun youTubePlaylistId(url: String?): String? {
+    if (url.isNullOrBlank()) return null
+    val trimmed = url.trim()
+    val urlToParse =
+      when {
+        trimmed.startsWith("//") -> "https:$trimmed"
+        trimmed.startsWith("http://", ignoreCase = true) ||
+          trimmed.startsWith("https://", ignoreCase = true) -> trimmed
+        else -> "https://$trimmed"
+      }
+    val parsed = runCatching { Url(urlToParse) }.getOrNull() ?: return null
+    val host = parsed.host.lowercase()
+    val segments = parsed.segments.filter { it.isNotEmpty() }
+    val isPlaylistPage =
+      host in youtubeStandardHosts &&
+        segments.size == 1 &&
+        segments[0].equals("playlist", ignoreCase = true)
+    val isEmbedPlaylist =
+      (host in youtubeStandardHosts || host in youtubeNoCookieHosts) &&
+        segments.size == 2 &&
+        segments[0].equals("embed", ignoreCase = true) &&
+        segments[1].equals("videoseries", ignoreCase = true)
+    if (!isPlaylistPage && !isEmbedPlaylist) return null
+
+    return parsed.parameters["list"]?.trim()?.takeIf { youtubePlaylistIdValueRegex.matches(it) }
+  }
+
+  fun youTubePlaylistFeedId(feedUrl: String?): String? {
+    if (feedUrl.isNullOrBlank()) return null
+    val trimmed = feedUrl.trim()
+    if (
+      !trimmed.startsWith("http://", ignoreCase = true) &&
+        !trimmed.startsWith("https://", ignoreCase = true)
+    ) {
+      return null
+    }
+    val parsed = runCatching { Url(trimmed) }.getOrNull() ?: return null
+    if (parsed.host.lowercase() !in youtubeStandardHosts) return null
+    val segments = parsed.segments.filter { it.isNotEmpty() }
+    if (
+      segments.size != 2 ||
+        !segments[0].equals("feeds", ignoreCase = true) ||
+        !segments[1].equals("videos.xml", ignoreCase = true)
+    ) {
+      return null
+    }
+
+    return parsed.parameters["playlist_id"]?.trim()?.takeIf {
+      youtubePlaylistIdValueRegex.matches(it)
+    }
+  }
+
+  fun isYouTubeUploadsPlaylistId(playlistId: String): Boolean {
+    return youtubeUploadsPlaylistIdRegex.matches(playlistId)
+  }
+
+  fun youTubePlaylistUrl(playlistId: String): String {
+    return URLBuilder("https://www.youtube.com/playlist")
+      .apply { parameters.append("list", playlistId) }
+      .buildString()
+  }
+
   fun youTubeStartSeconds(url: String?): Long? {
     if (youTubeVideoId(url) == null) return null
     val trimmed = url?.trim().orEmpty()
@@ -131,9 +197,7 @@ object UrlUtils {
       val embedTarget = segments[1]
       if (embedTarget.equals("videoseries", ignoreCase = true)) {
         val list = parsed.parameters["list"]?.trim()?.takeIf { it.isNotEmpty() } ?: return url
-        return URLBuilder("https://www.youtube.com/playlist")
-          .apply { parameters.append("list", list) }
-          .buildString()
+        return youTubePlaylistUrl(list)
       }
       if (embedTarget.equals("live_stream", ignoreCase = true)) {
         val channel = parsed.parameters["channel"]?.trim()?.takeIf { it.isNotEmpty() } ?: return url

@@ -1076,4 +1076,172 @@ class FeedFetcherTest {
     assertTrue(result is FeedFetchResult.Error)
     assertTrue(result.exception is HttpRequestTimeoutException)
   }
+
+  @Test
+  fun fetchResolvesYouTubePlaylistUrlAndKeepsPlaylistMetadataWithChannelAvatar() = runTest {
+    val playlistId = "PLF-HhhjMki5n3PF6xpvR7-wH_-P-FpLqk"
+    val playlistPageUrl = "https://www.youtube.com/playlist?list=$playlistId"
+    val playlistFeedUrl = "https://www.youtube.com/feeds/videos.xml?playlist_id=$playlistId"
+    val channelUrl = "https://www.youtube.com/channel/UC415bOPUcGSamy543abLmRA"
+    val channelAvatarUrl = "https://yt3.googleusercontent.com/cleo-avatar.jpg"
+    val playlistAtomXml =
+      """<?xml version="1.0" encoding="UTF-8"?>
+      <feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/" xmlns="http://www.w3.org/2005/Atom">
+        <link rel="self" href="http://www.youtube.com/feeds/videos.xml?playlist_id=$playlistId"/>
+        <id>yt:playlist:$playlistId</id>
+        <yt:playlistId>$playlistId</yt:playlistId>
+        <yt:channelId>UC415bOPUcGSamy543abLmRA</yt:channelId>
+        <title>HUGE* If True</title>
+        <author>
+          <name>Cleo Abram</name>
+          <uri>$channelUrl</uri>
+        </author>
+        <entry>
+          <id>yt:video:mcLOZrgNmsw</id>
+          <title>They Found Something on the Ocean Floor</title>
+          <link rel="alternate" href="https://www.youtube.com/watch?v=mcLOZrgNmsw"/>
+          <published>2026-12-28T12:45:14+00:00</published>
+        </entry>
+      </feed>
+      """
+        .trimIndent()
+
+    val requestedUrls = mutableListOf<String>()
+    val dispatchersProvider = TestDispatchersProvider()
+    val articleHtmlParser = ArticleHtmlParser()
+    val httpClient =
+      HttpClient(MockEngine) {
+        engine {
+          dispatcher = dispatchersProvider.io
+          addHandler { request ->
+            val requestUrl = request.url.toString()
+            requestedUrls.add(requestUrl)
+            when (requestUrl) {
+              playlistFeedUrl ->
+                respond(
+                  content = ByteReadChannel(playlistAtomXml.toByteArray()),
+                  status = HttpStatusCode.OK,
+                  headers =
+                    headersOf(HttpHeaders.ContentType, ContentType.Application.Xml.toString()),
+                )
+              channelUrl ->
+                respond(
+                  content =
+                    ByteReadChannel(
+                      """<html><head><meta property="og:image" content="$channelAvatarUrl"></head></html>"""
+                        .toByteArray()
+                    ),
+                  status = HttpStatusCode.OK,
+                  headers = headersOf(HttpHeaders.ContentType, ContentType.Text.Html.toString()),
+                )
+              else -> respond(content = "", status = HttpStatusCode.NotFound)
+            }
+          }
+        }
+      }
+    val user: suspend () -> Nothing? = { null }
+    val fetcher =
+      FeedFetcher(
+        httpClient = httpClient,
+        xmlFeedParser =
+          XmlFeedParser(
+            rdfContentParser = RDFContentParser(articleHtmlParser),
+            rssContentParser = RSSContentParser(articleHtmlParser),
+            atomContentParser = AtomContentParser(httpClient, articleHtmlParser),
+            dispatchersProvider = dispatchersProvider,
+            platformPageSize = 4096L,
+          ),
+        jsonFeedParser =
+          JsonFeedParser(
+            dispatchersProvider = dispatchersProvider,
+            articleHtmlParser = articleHtmlParser,
+          ),
+        fullArticleFetcher =
+          FullArticleFetcher(
+            user = user,
+            httpClient = httpClient,
+            minifluxSource =
+              MinifluxSource(
+                appHttpClient = httpClient,
+                user = user,
+                dispatchersProvider = dispatchersProvider,
+              ),
+            dispatchersProvider = dispatchersProvider,
+          ),
+        feedUrlResolver = FeedUrlResolver(httpClient),
+        dispatchersProvider = dispatchersProvider,
+      )
+
+    val result = fetcher.fetch(playlistPageUrl)
+
+    assertTrue(result is FeedFetchResult.Success)
+    assertEquals("HUGE* If True", result.feedPayload.name)
+    assertEquals(playlistFeedUrl, result.feedPayload.link)
+    assertEquals(playlistPageUrl, result.feedPayload.homepageLink)
+    assertEquals(channelAvatarUrl, result.feedPayload.icon)
+    assertEquals(channelAvatarUrl, result.feedPayload.coverArtUrl)
+    assertEquals(listOf(playlistFeedUrl, channelUrl), requestedUrls)
+    assertEquals(
+      listOf("They Found Something on the Ocean Floor"),
+      result.feedPayload.posts.toList().map { it.title },
+    )
+  }
+
+  @Test
+  fun fetchDoesNotFallBackToChannelFeedWhenRegularYouTubePlaylistReturnsNotFound() = runTest {
+    val playlistId = "PLF-HhhjMki5n3PF6xpvR7-wH_-P-FpLqk"
+    val playlistPageUrl = "https://www.youtube.com/playlist?list=$playlistId"
+    val playlistFeedUrl = "https://www.youtube.com/feeds/videos.xml?playlist_id=$playlistId"
+    val requestedUrls = mutableListOf<String>()
+    val dispatchersProvider = TestDispatchersProvider()
+    val articleHtmlParser = ArticleHtmlParser()
+    val httpClient =
+      HttpClient(MockEngine) {
+        engine {
+          dispatcher = dispatchersProvider.io
+          addHandler { request ->
+            requestedUrls.add(request.url.toString())
+            respond(content = "", status = HttpStatusCode.NotFound)
+          }
+        }
+      }
+    val user: suspend () -> Nothing? = { null }
+    val fetcher =
+      FeedFetcher(
+        httpClient = httpClient,
+        xmlFeedParser =
+          XmlFeedParser(
+            rdfContentParser = RDFContentParser(articleHtmlParser),
+            rssContentParser = RSSContentParser(articleHtmlParser),
+            atomContentParser = AtomContentParser(httpClient, articleHtmlParser),
+            dispatchersProvider = dispatchersProvider,
+            platformPageSize = 4096L,
+          ),
+        jsonFeedParser =
+          JsonFeedParser(
+            dispatchersProvider = dispatchersProvider,
+            articleHtmlParser = articleHtmlParser,
+          ),
+        fullArticleFetcher =
+          FullArticleFetcher(
+            user = user,
+            httpClient = httpClient,
+            minifluxSource =
+              MinifluxSource(
+                appHttpClient = httpClient,
+                user = user,
+                dispatchersProvider = dispatchersProvider,
+              ),
+            dispatchersProvider = dispatchersProvider,
+          ),
+        feedUrlResolver = FeedUrlResolver(httpClient),
+        dispatchersProvider = dispatchersProvider,
+      )
+
+    val result = fetcher.fetch(playlistPageUrl)
+
+    assertTrue(result is FeedFetchResult.HttpStatusError)
+    assertEquals(HttpStatusCode.NotFound, result.statusCode)
+    assertEquals(listOf(playlistFeedUrl), requestedUrls)
+  }
 }

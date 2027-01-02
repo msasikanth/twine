@@ -35,7 +35,7 @@ import me.tatarka.inject.annotations.Inject
 
 /**
  * Handles the sources where feed auto discovery cannot work: Mastodon handles are not URLs, and
- * YouTube video and handle pages do not carry the channel id the feed is keyed by.
+ * YouTube channel, playlist, video, and handle pages do not expose their feed cleanly via HTML.
  */
 @Inject
 class FeedUrlResolver(private val httpClient: HttpClient) {
@@ -62,12 +62,6 @@ class FeedUrlResolver(private val httpClient: HttpClient) {
         RegexOption.IGNORE_CASE,
       )
 
-    private val youtubeUploadsPlaylistFeedRegex =
-      Regex(
-        "^https?://(?:www\\.)?youtube\\.com/feeds/videos\\.xml\\?playlist_id=UULF([\\w\\-]{22})$",
-        RegexOption.IGNORE_CASE,
-      )
-
     private val channelIdPagePatterns =
       listOf(
         Regex("channel_id=(UC[\\w\\-]{22})"),
@@ -76,10 +70,9 @@ class FeedUrlResolver(private val httpClient: HttpClient) {
       )
 
     fun youTubeChannelFallbackUrl(feedUrl: String): String? {
-      val suffix =
-        youtubeUploadsPlaylistFeedRegex.find(feedUrl.trim())?.groupValues?.getOrNull(1)
-          ?: return null
-      val channelId = "$CHANNEL_ID_PREFIX$suffix"
+      val playlistId = UrlUtils.youTubePlaylistFeedId(feedUrl) ?: return null
+      if (!UrlUtils.isYouTubeUploadsPlaylistId(playlistId)) return null
+      val channelId = CHANNEL_ID_PREFIX + playlistId.drop(UPLOADS_PLAYLIST_PREFIX.length)
 
       return "https://www.youtube.com/feeds/videos.xml?channel_id=${channelId.encodeURLParameter()}"
     }
@@ -93,6 +86,7 @@ class FeedUrlResolver(private val httpClient: HttpClient) {
 
     return resolveMastodonHandle(url)
       ?: resolveYouTubeChannel(url)
+      ?: resolveYouTubePlaylist(url)
       ?: resolveYouTubeHandle(url, requestTimeoutMillis)
       ?: resolveYouTubeVideo(url, requestTimeoutMillis)
       ?: url
@@ -108,6 +102,12 @@ class FeedUrlResolver(private val httpClient: HttpClient) {
     val channelId = youtubeChannelIdRegex.find(url)?.groupValues?.getOrNull(1) ?: return null
 
     return youTubeChannelFeed(channelId)
+  }
+
+  private fun resolveYouTubePlaylist(url: String): String? {
+    val playlistId = UrlUtils.youTubePlaylistId(url) ?: return null
+
+    return youTubePlaylistFeed(playlistId)
   }
 
   /** Handle URLs do not carry the channel id, so it has to be read off the channel page. */
@@ -186,8 +186,12 @@ class FeedUrlResolver(private val httpClient: HttpClient) {
   private fun youTubeChannelFeed(channelId: String): String {
     val uploadsPlaylistId = UPLOADS_PLAYLIST_PREFIX + channelId.removePrefix(CHANNEL_ID_PREFIX)
 
+    return youTubePlaylistFeed(uploadsPlaylistId)
+  }
+
+  private fun youTubePlaylistFeed(playlistId: String): String {
     return "https://www.youtube.com/feeds/videos.xml" +
-      "?playlist_id=${uploadsPlaylistId.encodeURLParameter()}"
+      "?playlist_id=${playlistId.encodeURLParameter()}"
   }
 }
 
