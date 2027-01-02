@@ -27,6 +27,8 @@ import dev.sasikanth.rss.reader.data.database.PostQueries
 import dev.sasikanth.rss.reader.data.database.ReadingHistoryQueries
 import dev.sasikanth.rss.reader.data.database.TransactionRunner
 import dev.sasikanth.rss.reader.data.utils.Constants
+import dev.sasikanth.rss.reader.data.utils.balancedDayAnchor
+import dev.sasikanth.rss.reader.data.utils.balancedDayStart
 import dev.sasikanth.rss.reader.data.utils.mapToFeedShowFavIconSettings
 import dev.sasikanth.rss.reader.util.DispatchersProvider
 import dev.sasikanth.rss.reader.util.splitAndTrim
@@ -206,6 +208,8 @@ internal class PostReadStateStore(
     postsAfter: Instant = Instant.DISTANT_PAST,
     postsUpperBound: Instant = Instant.DISTANT_FUTURE,
     featuredPosts: List<PostKey> = emptyList(),
+    unreadOnly: Boolean? = null,
+    sessionPostIds: List<String> = emptyList(),
   ): Set<PostKey> {
     return markRelativePostsAsRead(
       postId = postId,
@@ -217,6 +221,8 @@ internal class PostReadStateStore(
       postsAfter = postsAfter,
       postsUpperBound = postsUpperBound,
       featuredPosts = featuredPosts,
+      unreadOnly = unreadOnly,
+      sessionPostIds = sessionPostIds,
       markAbove = true,
     )
   }
@@ -231,6 +237,8 @@ internal class PostReadStateStore(
     postsAfter: Instant = Instant.DISTANT_PAST,
     postsUpperBound: Instant = Instant.DISTANT_FUTURE,
     featuredPosts: List<PostKey> = emptyList(),
+    unreadOnly: Boolean? = null,
+    sessionPostIds: List<String> = emptyList(),
   ): Set<PostKey> {
     return markRelativePostsAsRead(
       postId = postId,
@@ -242,6 +250,8 @@ internal class PostReadStateStore(
       postsAfter = postsAfter,
       postsUpperBound = postsUpperBound,
       featuredPosts = featuredPosts,
+      unreadOnly = unreadOnly,
+      sessionPostIds = sessionPostIds,
       markAbove = false,
     )
   }
@@ -256,6 +266,8 @@ internal class PostReadStateStore(
     postsAfter: Instant,
     postsUpperBound: Instant,
     featuredPosts: List<PostKey>,
+    unreadOnly: Boolean?,
+    sessionPostIds: List<String>,
     markAbove: Boolean,
   ): Set<PostKey> {
     val activeSourceIdsSnapshot = activeSourceIds.toList()
@@ -301,7 +313,44 @@ internal class PostReadStateStore(
           }
 
           val nonFeaturedRows =
-            if (featuredIndex != -1) {
+            if (featuredIndex == -1 && postsSortOrder == PostsSortOrder.Balanced) {
+              val dayAnchor = balancedDayAnchor()
+              val query =
+                if (markAbove) {
+                  postQueries.unreadPostRowsAboveBalancedOrder(
+                    dayAnchor = dayAnchor.toEpochMilliseconds(),
+                    anchorDayStart = balancedDayStart(postDate, dayAnchor),
+                    isSourceIdsEmpty = isSourceIdsEmpty,
+                    sourceIds = activeSourceIdsSnapshot,
+                    unreadOnly = unreadOnly,
+                    sessionPostIds = sessionPostIds,
+                    postsAfter = postsAfter,
+                    postsUpperBound = postsUpperBound,
+                    isExcludedPostIdsEmpty = isExcludedPostIdsEmpty,
+                    excludedPostIds = excludedPostIds,
+                    postId = postId,
+                    postSourceId = postSourceId,
+                    mapper = mapper,
+                  )
+                } else {
+                  postQueries.unreadPostRowsBelowBalancedOrder(
+                    dayAnchor = dayAnchor.toEpochMilliseconds(),
+                    anchorDayStart = balancedDayStart(postDate, dayAnchor),
+                    isSourceIdsEmpty = isSourceIdsEmpty,
+                    sourceIds = activeSourceIdsSnapshot,
+                    unreadOnly = unreadOnly,
+                    sessionPostIds = sessionPostIds,
+                    postsAfter = postsAfter,
+                    postsUpperBound = postsUpperBound,
+                    isExcludedPostIdsEmpty = isExcludedPostIdsEmpty,
+                    excludedPostIds = excludedPostIds,
+                    postId = postId,
+                    postSourceId = postSourceId,
+                    mapper = mapper,
+                  )
+                }
+              query.executeAsList()
+            } else if (featuredIndex != -1) {
               postQueries
                 .unreadPostRowsInWindow(
                   isSourceIdsEmpty = isSourceIdsEmpty,

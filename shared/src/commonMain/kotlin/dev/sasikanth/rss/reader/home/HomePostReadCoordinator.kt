@@ -27,6 +27,7 @@ import dev.sasikanth.rss.reader.data.repository.ObservableActiveReaderPost
 import dev.sasikanth.rss.reader.data.repository.PostKey
 import dev.sasikanth.rss.reader.data.repository.PostRepository
 import dev.sasikanth.rss.reader.data.sync.SyncCoordinator
+import dev.sasikanth.rss.reader.data.utils.PostsFilterUtils
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.collections.immutable.ImmutableList
@@ -131,6 +132,10 @@ internal class HomePostReadCoordinator(
             PostKey(id = it.resolvedPost.id, sourceId = it.resolvedPost.sourceId)
           }
 
+        val unreadOnly = PostsFilterUtils.shouldGetUnreadPostsOnly(currentState.postsType)
+        val sessionPostIds =
+          (observableActiveReaderPost.allPinnedPostIds() + exitingPostIds.value).toList()
+
         val markedPosts =
           if (markAbove) {
             postRepository.markPostsAboveAsRead(
@@ -143,6 +148,8 @@ internal class HomePostReadCoordinator(
               postsAfter = postsAfter,
               postsUpperBound = postsUpperBound,
               featuredPosts = featuredPosts,
+              unreadOnly = unreadOnly,
+              sessionPostIds = sessionPostIds,
             )
           } else {
             postRepository.markPostsBelowAsRead(
@@ -155,6 +162,8 @@ internal class HomePostReadCoordinator(
               postsAfter = postsAfter,
               postsUpperBound = postsUpperBound,
               featuredPosts = featuredPosts,
+              unreadOnly = unreadOnly,
+              sessionPostIds = sessionPostIds,
             )
           }
 
