@@ -1229,6 +1229,91 @@ function tableMarkdown(turndownService, table) {
   return "\n\n" + captionLine + lines.join("\n") + "\n\n";
 }
 
+var PLAIN_TEXT_HTML_TAG_REGEX =
+  /<(?:!--|!doctype\b|\/?(?:a|abbr|address|article|aside|audio|b|blockquote|body|br|button|canvas|caption|cite|code|col|colgroup|data|dd|del|details|dfn|div|dl|dt|em|embed|fieldset|figcaption|figure|footer|form|h[1-6]|head|header|hr|html|i|iframe|img|input|ins|kbd|label|legend|li|link|main|map|mark|math|menu|meta|nav|noscript|object|ol|optgroup|option|p|picture|pre|q|rp|rt|ruby|s|samp|script|section|select|small|source|span|strong|style|sub|summary|sup|svg|table|tbody|td|template|textarea|tfoot|th|thead|time|title|tr|track|u|ul|var|video|wbr|twine-iframe)(?:[\s/>]|$))/i;
+var PLAIN_TEXT_URL_REGEX = /https?:\/\/[^\s<>"']+/gi;
+
+function escapePlainTextHtml(text) {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function trimTrailingUrlPunctuation(rawUrl) {
+  var url = rawUrl;
+  while (url.length > 0) {
+    var last = url.charAt(url.length - 1);
+    if (last === "." || last === "," || last === ";" || last === ":" || last === "!" || last === "?") {
+      url = url.slice(0, -1);
+    } else if (last === ")" || last === "]" || last === "}") {
+      var open = last === ")" ? "(" : (last === "]" ? "[" : "{");
+      var openCount = 0;
+      var closeCount = 0;
+      for (var i = 0; i < url.length; i++) {
+        var ch = url.charAt(i);
+        if (ch === open) openCount++;
+        else if (ch === last) closeCount++;
+      }
+      if (closeCount > openCount) {
+        url = url.slice(0, -1);
+      } else {
+        break;
+      }
+    } else {
+      break;
+    }
+  }
+  return url;
+}
+
+function linkifyPlainTextLine(line) {
+  var result = "";
+  var lastIndex = 0;
+  PLAIN_TEXT_URL_REGEX.lastIndex = 0;
+  var match;
+  while ((match = PLAIN_TEXT_URL_REGEX.exec(line)) !== null) {
+    var start = match.index;
+    var rawUrl = match[0];
+    var cleanUrl = trimTrailingUrlPunctuation(rawUrl);
+    if (start > lastIndex) {
+      result += escapePlainTextHtml(line.slice(lastIndex, start));
+    }
+    if (cleanUrl.length > 0) {
+      var escapedUrl = escapePlainTextHtml(cleanUrl);
+      result += "<a href=\"" + escapedUrl + "\">" + escapedUrl + "</a>";
+      if (cleanUrl.length < rawUrl.length) {
+        result += escapePlainTextHtml(rawUrl.slice(cleanUrl.length));
+      }
+    } else {
+      result += escapePlainTextHtml(rawUrl);
+    }
+    lastIndex = start + rawUrl.length;
+  }
+  if (lastIndex < line.length) {
+    result += escapePlainTextHtml(line.slice(lastIndex));
+  }
+  return result;
+}
+
+function plainTextToHtml(text) {
+  if (!text) return "";
+  var normalized = text.replace(/\r\n?/g, "\n").replace(/^\s+|\s+$/g, "");
+  if (!normalized) return "";
+  var paragraphs = normalized.split(/\n[ \t]*\n+/);
+  var htmlParts = [];
+  for (var i = 0; i < paragraphs.length; i++) {
+    var lines = paragraphs[i].split("\n");
+    var htmlLines = [];
+    for (var j = 0; j < lines.length; j++) {
+      htmlLines.push(linkifyPlainTextLine(lines[j].replace(/[ \t]+$/g, "")));
+    }
+    htmlParts.push("<p>" + htmlLines.join("<br>") + "</p>");
+  }
+  return htmlParts.join("");
+}
+
 function getImageCaption(markdown) {
   var captionPattern = /!\[[^\]]*\]\([^\s)]+\s+"([^"]*)"\)/;
   var match = markdown.match(captionPattern);
@@ -1243,15 +1328,35 @@ function parseReaderContent(link, bannerImage, html) {
   return new Promise(function(resolve, reject) {
       try {
         var safeHtml = neutralizeIframeTags(html);
+        var turndownService = new TurndownService({
+            headingStyle: 'atx',
+            codeBlockStyle: 'fenced'
+        });
+
+        if (!PLAIN_TEXT_HTML_TAG_REGEX.test(safeHtml)) {
+          var plainMarkdown = trimLeadingMarkdownBreaks(
+            turndownService.turndown(plainTextToHtml(html))
+          );
+          resolve({ content: plainMarkdown, excerpt: null });
+          return;
+        }
+
         var parser = new DOMParser();
         var doc = parser.parseFromString(
           "<html><head><base href=\"" + link + "\"></head><body>" + safeHtml + "</body></html>",
           "text/html"
         );
-        var turndownService = new TurndownService({
-            headingStyle: 'atx',
-            codeBlockStyle: 'fenced'
-        });
+
+        if (doc.body && doc.body.children.length === 0) {
+          var bodyText = doc.body.textContent || "";
+          if (/[\r\n]/.test(bodyText)) {
+            var bodyMarkdown = trimLeadingMarkdownBreaks(
+              turndownService.turndown(plainTextToHtml(bodyText))
+            );
+            resolve({ content: bodyMarkdown, excerpt: null });
+            return;
+          }
+        }
 
         turndownService.addRule("image", {
           filter: function(node) {
